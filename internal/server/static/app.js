@@ -312,9 +312,9 @@ function chartCard() {
         ${['top-0', 'top-1/2', 'top-full'].map((t) => `<span class="absolute inset-x-0 h-px bg-surface0 ${t}"></span>`).join('')}
         ${empty ? '<p class="absolute inset-0 grid place-items-center text-sm text-overlay1">No queries yet</p>' : ''}
         <div class="relative flex h-full items-end">${data.map((d, i) => `
-          <div data-day="${i}" tabindex="0" class="group flex h-full flex-1 items-end justify-center px-[2px] outline-none">
-            <div class="flex w-full max-w-6 flex-col gap-[2px] transition group-hover:brightness-125 group-focus-visible:brightness-125" style="height:${(d.total / max) * 100}%">
-              <span class="rounded-t-[4px] bg-red" style="flex:${d.blocked}"></span>
+          <div data-day="${i}" tabindex="0" class="group flex h-full flex-1 items-end justify-center px-0.5 outline-none">
+            <div class="flex w-full max-w-6 flex-col gap-0.5 transition group-hover:brightness-125 group-focus-visible:brightness-125" style="height:${(d.total / max) * 100}%">
+              <span class="rounded-t-sm bg-red" style="flex:${d.blocked}"></span>
               <span class="bg-green" style="flex:${d.total - d.blocked}"></span>
             </div>
           </div>`).join('')}
