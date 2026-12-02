@@ -39,11 +39,12 @@ type Deps struct {
 }
 
 type Server struct {
-	ctx  context.Context
-	addr string
-	d    Deps
-	mux  *http.ServeMux
-	srv  *http.Server
+	ctx    context.Context
+	addr   string
+	d      Deps
+	mux    *http.ServeMux
+	srv    *http.Server
+	assets map[string]func() (*asset, error)
 }
 
 func New(ctx context.Context, addr string, d Deps) *Server {
@@ -57,7 +58,10 @@ func (s *Server) Setup() error {
 	if err != nil {
 		return err
 	}
-	s.mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
+	if s.assets, err = loadAssets(staticFS); err != nil {
+		return err
+	}
+	s.mux.HandleFunc("GET /static/", s.handleStatic)
 	s.mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		http.ServeFileFS(w, r, staticFS, "sw.js")
