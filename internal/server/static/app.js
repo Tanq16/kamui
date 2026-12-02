@@ -319,7 +319,7 @@ function chartCard() {
             </div>
           </div>`).join('')}
         </div>
-        <div id="chart-tip" class="pointer-events-none absolute top-2 z-10 hidden -translate-x-1/2 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg shadow-shade/60"></div>
+        <div id="chart-tip" class="pointer-events-none absolute top-2 z-10 hidden -translate-x-1/2 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs whitespace-nowrap"></div>
       </div>
       <span></span>
       <div class="mt-2 flex text-xs text-overlay1">${data.map((d, i) => `<span class="flex-1 text-center">${n <= 7 || i % 5 === (data.length - 1) % 5 ? label(d) : ''}</span>`).join('')}</div>
