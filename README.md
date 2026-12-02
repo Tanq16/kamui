@@ -53,10 +53,8 @@ It is not a public resolver. It serves no DoH, DoT, or DHCP, and the UI has no l
 
 ### Docker
 
-The image runs as UID and GID `10001`, so the data directory needs that owner.
-
 ```bash
-mkdir -p $HOME/.kamui && sudo chown 10001:10001 $HOME/.kamui
+mkdir -p $HOME/.kamui
 ```
 ```bash
 docker run -d --name kamui \
@@ -66,6 +64,8 @@ docker run -d --name kamui \
   tanq16/kamui:latest
 ```
 
+On Linux, add `--user "$(id -u):$(id -g)"` so files in the mounted folder stay yours.
+
 The UI is at `http://<host-ip>:8053`. Host networking lets kamui bind port 53 directly and lets the query log see real client IPs. The same setup as a compose file:
 
 ```yaml
@@ -73,6 +73,7 @@ services:
   kamui:
     image: tanq16/kamui:latest
     container_name: kamui
+    user: "${PUID:-0}:${PGID:-0}" # on Linux, set PUID and PGID in .env
     restart: unless-stopped
     network_mode: host
     volumes:
@@ -104,7 +105,7 @@ After=network-online.target
 [Service]
 User=kamui
 Group=kamui
-ExecStart=/usr/local/bin/kamui serve --data-dir /var/lib/kamui
+ExecStart=/usr/local/bin/kamui -config /var/lib/kamui -listen 0.0.0.0:8053
 StateDirectory=kamui
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
@@ -146,17 +147,19 @@ Point the router's DHCP DNS server at the kamui host, then manage everything els
 
 | Flag | Env | Default | Description |
 |---|---|---|---|
-| `--dns-addr` | `KAMUI_DNS_ADDR` | `0.0.0.0:53` | DNS listen address, UDP and TCP |
-| `--http-addr` | `KAMUI_HTTP_ADDR` | `0.0.0.0:8053` | Web UI and API listen address |
-| `--data-dir` | `KAMUI_DATA_DIR` | `./data` | Holds `config.json`, `kamui.snapshot`, and `lists/` |
-| `--debug` | | `false` | Debug logging |
+| `-dns` | `KAMUI_DNS` | `0.0.0.0:53` | DNS listen address, UDP and TCP |
+| `-listen` | `KAMUI_LISTEN` | `127.0.0.1:8053` | Web UI and API listen address |
+| `-config` | `KAMUI_CONFIG` | `~/.config/kamui` | Holds `config.json`, `kamui.snapshot`, and `lists/` |
+| `-debug` | | `false` | Debug logging |
+
+The binary alone serves the UI only on loopback. The Docker and systemd setups above pass `-listen 0.0.0.0:8053`.
 
 ### Testing on another port
 
 Any `host:port` works for both listeners, so kamui can run beside an existing resolver without root.
 
 ```bash
-./kamui serve --dns-addr 127.0.0.1:15353 --http-addr 127.0.0.1:18053 --data-dir ./test-data
+./kamui -dns 127.0.0.1:15353 -listen 127.0.0.1:18053 -config ./test-data
 dig @127.0.0.1 -p 15353 example.com
 ```
 
@@ -173,4 +176,4 @@ With conditional forwarding on, kamui sends local names such as `printer.lan` an
 - **Rewrites:** a matched name answers HTTPS and SVCB queries with an empty response, and forwards other types such as TXT and SOA so ACME DNS-01 renewals keep working.
 - **Query log persistence:** the query log and statistics live in memory. kamui saves them to `kamui.snapshot` on shutdown and on an interval set in Settings, 10 minutes by default. A crash or power loss drops everything since the last save, which with the interval at 0 is everything since start.
 - **Unreadable snapshot:** kamui moves a `kamui.snapshot` it cannot read to `kamui.snapshot.bad`, logs an error, and starts with an empty query log.
-- **Data directory:** `config.json` (mode `0600`) holds settings, lists, rules, and rewrites, and is what the UI exports and imports. `kamui.snapshot` holds a copy of the query log and statistics, and `lists/` holds the last good download of each list.
+- **Config directory:** `config.json` (mode `0600`) holds settings, lists, rules, and rewrites, and is what the UI exports and imports. `kamui.snapshot` holds a copy of the query log and statistics, and `lists/` holds the last good download of each list.
