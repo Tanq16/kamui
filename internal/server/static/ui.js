@@ -48,7 +48,7 @@ const ui = {
         const labelHtml = collapse ? `<span data-label class="max-sm:hidden">${ui.esc(label)}</span>` : `<span>${ui.esc(label)}</span>`;
         const tipText = tip || (collapse ? label : '');
         const tipAttrs = `data-tip="${ui.esc(tipText)}" ${tip ? '' : 'data-tip-collapse'}`;
-        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? 'max-sm:w-10 max-sm:px-0' : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
+        const btn = `<button type="${type}" ${tipText && !disabled ? tipAttrs : ''} class="inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${ui.cls.focus} ${collapse ? `${{ sm: 'max-sm:w-8', md: 'max-sm:w-10', lg: 'max-sm:w-12' }[size]} max-sm:px-0` : ''} ${variants[variant]} ${sizes[size]}" ${action ? `data-action="${action}"` : ''} ${disabled ? 'disabled' : ''} ${attrs}>${icon ? i(icon, spin ? 'animate-spin' : '') : ''}${labelHtml}${iconRight ? i(iconRight, '-mr-1 opacity-70') : ''}</button>`;
         return disabled && tipText ? `<span ${tipAttrs} class="inline-flex">${btn}</span>` : btn;
     },
 
@@ -222,7 +222,7 @@ const ui = {
             ui.popover.close();
             ui.tooltip.hide();
             const el = document.createElement('div');
-            el.className = `fixed z-[70] rounded-2xl bg-mantle p-1.5 shadow-2xl shadow-shade/80 ring-1 ring-surface0 [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
+            el.className = `fixed z-[70] rounded-2xl bg-mantle p-1.5 ring-1 ring-surface0 [animation:pop-in_.12s_ease-out] ${ui.scheme(anchor)}`;
             el.innerHTML = html;
             ui.layer().appendChild(el);
             const r = anchor.getBoundingClientRect();
@@ -240,8 +240,9 @@ const ui = {
             const outside = (e) => {
                 if (!el.contains(e.target) && !anchor.contains(e.target)) ui.popover.close();
             };
-            setTimeout(() => document.addEventListener('pointerdown', outside), 0);
-            ui.popover.current = { el, close: () => { document.removeEventListener('pointerdown', outside); el.remove(); onClose?.(); } };
+            const listening = new AbortController();
+            setTimeout(() => document.addEventListener('pointerdown', outside, { signal: listening.signal }), 0);
+            ui.popover.current = { el, close: () => { listening.abort(); el.remove(); onClose?.(); } };
             return el;
         },
 
@@ -297,10 +298,11 @@ const ui = {
             if (ui.tooltip.el) ui.tooltip.el.remove();
             if (ui.popover.current || !t.dataset.tip) return;
             if (t.hasAttribute('data-tip-collapse') && t.querySelector('[data-label]')?.checkVisibility()) return;
+            if (t.hasAttribute('data-tip-truncate') && t.scrollWidth <= t.clientWidth) return;
             ui.tooltip.target = t;
             const el = document.createElement('div');
             el.setAttribute('role', 'tooltip');
-            el.className = `pointer-events-none fixed z-[90] max-w-64 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs text-text shadow-lg shadow-shade/60 [animation:fade-in_.1s_ease-out] ${ui.scheme(t)}`;
+            el.className = `pointer-events-none fixed z-[90] max-w-64 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs text-text wrap-break-word [animation:fade-in_.1s_ease-out] ${ui.scheme(t)}`;
             el.textContent = t.dataset.tip;
             ui.layer().appendChild(el);
             ui.tooltip.el = el;
