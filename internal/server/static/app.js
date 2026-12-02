@@ -362,7 +362,7 @@ function topCard(title, rows, kind, emptyText) {
     <li class="group flex items-center gap-3 ${ui.cls.row} px-2 py-1.5">
       <span class="w-4 shrink-0 text-right text-xs text-overlay1 tabular-nums">${i + 1}</span>
       <div class="min-w-0 flex-1">
-        <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(domain)}" class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(domain)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(count)}</span></p>
+        <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(domain)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(domain)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(count)}</span></p>
         ${ui.meter((count / max) * 100, allow ? 'red' : 'green', 'mt-1.5 h-1')}
       </div>
       <span class="${ui.cls.reveal}">${ui.iconButton(allow ? 'shield-check' : 'ban', { tip: allow ? 'Unblock' : 'Block', size: 'sm', action: 'quick-rule', attrs: `data-kind="${kind}" data-domain="${ui.esc(domain)}"` })}</span>
@@ -411,12 +411,12 @@ function logRows() {
       <td class="${td} font-mono text-xs whitespace-nowrap text-overlay1 tabular-nums max-sm:hidden">${clock(r.time)}</td>
       <td class="${td} whitespace-nowrap max-sm:hidden">${name ? `<span class="text-text">${ui.esc(name)}</span> <span class="text-xs text-overlay1 max-lg:hidden">${ui.esc(r.client)}</span>` : `<span class="font-mono text-xs">${ui.esc(r.client)}</span>`}</td>
       <td class="${td} w-full max-w-0">
-        <p data-tip="${ui.esc(r.domain)}" class="${ui.cls.rowText} font-mono text-xs text-text">${ui.esc(r.domain)}</p>
+        <p data-tip="${ui.esc(r.domain)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-xs text-text">${ui.esc(r.domain)}</p>
         <p class="truncate text-xs text-overlay1 sm:hidden">${ui.esc(name || r.client)} <span class="font-mono tabular-nums">${clock(r.time)}</span></p>
       </td>
       <td class="${td} max-sm:hidden">${ui.chip(r.type, { mono: true })}</td>
       <td class="${td} whitespace-nowrap"><span data-tip="${label}" data-tip-collapse class="inline-flex items-center gap-1.5 text-xs ${ui.tone.text(tone)}">${icon(ic)}<span data-label class="max-md:hidden">${label}</span></span></td>
-      <td data-tip="${ui.esc(r.reason)}" class="${td} max-w-64 truncate text-xs text-overlay1 max-md:hidden">${ui.esc(r.reason)}</td>
+      <td data-tip="${ui.esc(r.reason)}" data-tip-truncate class="${td} max-w-64 truncate text-xs text-overlay1 max-md:hidden">${ui.esc(r.reason)}</td>
       <td class="${td} text-right text-xs whitespace-nowrap text-overlay1 tabular-nums max-md:hidden">${upstream}</td>
       <td class="px-1 py-1 text-right">${action ? `<span class="${ui.cls.reveal}">${ui.iconButton(action[1], { tip: action[0], size: 'sm', action: 'log-rule', attrs: `data-id="${r.id}"` })}</span>` : ''}</td>
     </tr>`;
@@ -455,7 +455,7 @@ function viewUpstreams() {
   const rows = ups.map((u, i) => `
     <li class="group flex items-center gap-3 ${ui.cls.row} py-1 pr-1 pl-3">
       ${ui.count(i + 1)}
-      <span data-tip="${ui.esc(u)}" class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(u)}</span>
+      <span data-tip="${ui.esc(u)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(u)}</span>
       <span class="max-sm:hidden">${ui.chip(upstreamProto(u))}</span>
       <span class="w-12 text-right text-xs text-overlay1 tabular-nums max-sm:hidden">${latency(u) ? `${Math.round(latency(u))} ms` : ''}</span>
       <span class="flex ${ui.cls.reveal}">
@@ -484,7 +484,7 @@ function viewLists() {
       <td class="${td}">${ui.toggle({ name: `list:${l.id}`, checked: l.enabled, label: l.name })}</td>
       <td class="${td} w-full max-w-0 ${dim}">
         <p class="${ui.cls.rowText} text-text">${ui.esc(l.name)}${l.error ? icon('triangle-alert', 'inline size-3.5 ml-2 -mt-0.5 text-peach md:hidden') : ''}</p>
-        <p data-tip="${ui.esc(l.url)}" class="${ui.cls.rowText} font-mono text-xs text-overlay1">${ui.esc(l.url)}</p>
+        <p data-tip="${ui.esc(l.url)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-xs text-overlay1">${ui.esc(l.url)}</p>
       </td>
       <td class="${td} text-right font-mono text-xs text-text tabular-nums ${dim}">${fmt(l.domains)}</td>
       <td class="${td} text-right font-mono text-xs tabular-nums max-md:hidden ${dim}">${fmt(l.skipped)}</td>
@@ -512,7 +512,7 @@ function ruleCard(kind) {
   const items = S[kind];
   const rows = items.map((r) => `
     <li class="group flex items-center gap-3 ${ui.cls.row} py-1 pr-1 pl-3">
-      <span data-tip="${ui.esc(r.domain)}" class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.domain)}</span>
+      <span data-tip="${ui.esc(r.domain)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.domain)}</span>
       ${r.subdomains ? ui.chip('+ subdomains') : ''}
       <span class="ml-auto">${removeButton('rule-remove', `data-kind="${kind}" data-id="${ui.esc(r.id)}"`)}</span>
     </li>`).join('');
@@ -569,9 +569,9 @@ function viewRules() {
 function viewRewrites() {
   const rows = S.rewrites.map((r) => `
     <li class="group grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_3.5rem_auto] items-center gap-3 ${ui.cls.row} py-1 pr-1 pl-3 sm:grid-cols-[minmax(0,20rem)_auto_minmax(0,1fr)_4rem_auto]">
-      <span data-tip="${ui.esc(r.pattern)}" class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.pattern)}</span>
+      <span data-tip="${ui.esc(r.pattern)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.pattern)}</span>
       ${icon('arrow-right', 'size-4 text-overlay1')}
-      <span data-tip="${ui.esc(r.answer)}" class="${ui.cls.rowText} font-mono text-sm">${ui.esc(r.answer)}</span>
+      <span data-tip="${ui.esc(r.answer)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm">${ui.esc(r.answer)}</span>
       <span class="justify-self-start">${ui.chip(answerType(r.answer), { mono: true })}</span>
       ${removeButton('rewrite-remove', `data-id="${ui.esc(r.id)}"`)}
     </li>`).join('');
