@@ -23,6 +23,7 @@ It is not a public resolver. It serves no DoH, DoT, or DHCP, and the UI has no l
 - A TTL-honoring response cache, an in-memory query log with CSV and JSON export, and daily statistics.
 - A global switch that turns blocking off or pauses it for 5 minutes, 1 hour, or a custom time.
 - Web UI with a dashboard, query log, DNS settings, and app settings, including config export and import.
+- A per-client breakdown of each top domain on the dashboard, drawn from the query log.
 
 ## Screenshots
 

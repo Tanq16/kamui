@@ -14,6 +14,7 @@ import (
 
 	"github.com/Tanq16/kamui/internal/blocklist"
 	"github.com/Tanq16/kamui/internal/config"
+	"github.com/Tanq16/kamui/internal/filter"
 	"github.com/Tanq16/kamui/internal/store"
 )
 
@@ -123,6 +124,28 @@ func (s *Server) stats() *store.Stats {
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, s.stats())
+}
+
+func (s *Server) handleStatsClients(w http.ResponseWriter, r *http.Request) {
+	domain := filter.Normalize(r.URL.Query().Get("domain"))
+	if domain == "" {
+		writeError(w, r, http.StatusBadRequest, "domain is required")
+		return
+	}
+	set := s.d.Config.Get().Settings
+	names := map[string]string{}
+	for _, c := range set.Clients {
+		names[c.IP] = c.Name
+	}
+	clients := s.d.Store.DomainClients(domain, set.StatsWindowDays)
+	for i := range clients {
+		clients[i].ClientName = names[clients[i].Client]
+	}
+	writeJSON(w, r, http.StatusOK, struct {
+		Domain     string              `json:"domain"`
+		WindowDays int                 `json:"window_days"`
+		Clients    []store.ClientCount `json:"clients"`
+	}{domain, set.StatsWindowDays, clients})
 }
 
 func (s *Server) logFilter(w http.ResponseWriter, r *http.Request) (store.Filter, map[string]string, bool) {

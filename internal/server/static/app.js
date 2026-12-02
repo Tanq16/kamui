@@ -343,20 +343,36 @@ function hideTip() {
 function topCard(title, rows, kind, emptyText) {
   const max = rows[0]?.count || 1;
   const allow = kind === 'allow';
-  const list = `<ol class="-mx-2 flex flex-col gap-0.5">${rows.map(({ domain, count }, i) => `
+  const list = `<ol class="-mx-2 flex flex-col gap-0.5">${rows.map(({ domain, count }, i) => {
+    const attrs = `data-kind="${kind}" data-domain="${ui.esc(domain)}"`;
+    return `
     <li class="group flex items-center gap-3 ${ui.cls.row} px-2 py-1.5">
       <span class="w-4 shrink-0 text-right text-xs text-overlay1 tabular-nums">${i + 1}</span>
       <div class="min-w-0 flex-1">
         <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(domain)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(domain)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(count)}</span></p>
         ${ui.meter((count / max) * 100, allow ? 'red' : 'green', 'mt-1.5 h-1')}
       </div>
-      <span class="${ui.cls.reveal}">${ui.iconButton(allow ? 'shield-check' : 'ban', { tip: allow ? 'Unblock' : 'Block', size: 'sm', action: 'quick-rule', attrs: `data-kind="${kind}" data-domain="${ui.esc(domain)}"` })}</span>
-    </li>`).join('')}
+      <span class="flex ${ui.cls.reveal}">${ui.iconButton('users', { tip: 'Clients', size: 'sm', action: 'domain-clients', attrs })}${ui.iconButton(allow ? 'shield-check' : 'ban', { tip: allow ? 'Unblock' : 'Block', size: 'sm', action: 'quick-rule', attrs })}</span>
+    </li>`;
+  }).join('')}
   </ol>`;
   return panel(title, rows.length ? list : ui.empty({ icon: allow ? 'shield-ban' : 'activity', title: emptyText, fill: false }), {
     attrs: `data-part="${allow ? 'top-blocked' : 'top-queried'}"`,
     right: `<span class="text-xs text-overlay1">Last ${S.stats.window_days} days</span>`,
   });
+}
+
+function clientList(clients, blocked) {
+  const rows = clients.map((c) => ({ ...c, n: blocked ? c.blocked : c.total })).filter((c) => c.n > 0).sort((a, b) => b.n - a.n);
+  if (!rows.length) return ui.empty({ icon: 'users', title: 'No client data', fill: false });
+  const max = rows[0].n;
+  return `<ul class="flex flex-col gap-0.5">${rows.map((c) => {
+    const name = c.client_name;
+    return `<li class="py-1.5">
+      <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(name ? `${name} ${c.client}` : c.client)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} text-sm text-text ${name ? '' : 'font-mono'}">${name ? `${ui.esc(name)} <span class="text-xs text-overlay1">${ui.esc(c.client)}</span>` : ui.esc(c.client)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(c.n)}</span></p>
+      ${ui.meter((c.n / max) * 100, blocked ? 'red' : 'green', 'mt-1.5 h-1')}
+    </li>`;
+  }).join('')}</ul>`;
 }
 
 function viewDashboard() {
@@ -843,6 +859,11 @@ const actions = {
   }),
   resume: () => setBlocking({ enabled: true }, 'Blocking resumed'),
   'quick-rule': (el) => ruleModal(el.dataset.kind, el.dataset.domain),
+  'domain-clients': async (el) => {
+    const { domain, kind } = el.dataset;
+    const d = await api('GET', `stats/clients?domain=${encodeURIComponent(domain)}`);
+    ui.modal.open({ title: domain, icon: 'users', size: 'sm', body: clientList(d.clients ?? [], kind === 'allow') });
+  },
   'log-live': () => {
     S.live = !S.live;
     if (S.live) return pollLog();

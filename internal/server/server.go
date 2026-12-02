@@ -86,6 +86,7 @@ func (s *Server) Setup() error {
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.Handle("PUT /api/blocking", mutate(s.handleBlocking))
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
+	s.mux.HandleFunc("GET /api/stats/clients", s.handleStatsClients)
 	s.mux.HandleFunc("GET /api/querylog", s.handleQueryLog)
 	s.mux.HandleFunc("GET /api/querylog/export", s.handleQueryLogExport)
 
