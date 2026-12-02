@@ -70,14 +70,14 @@ func (s *Server) Setup() error {
 
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusForbidden, "cross-origin request rejected")
+		writeError(w, r, http.StatusForbidden, "cross-origin request rejected")
 	}))
 	mutate := func(h http.HandlerFunc) http.Handler {
 		return cop.Handler(requireJSON(h))
 	}
 
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, r, http.StatusNotFound, "not found")
 	})
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)
 	s.mux.Handle("PUT /api/blocking", mutate(s.handleBlocking))
@@ -126,7 +126,7 @@ func (s *Server) knownHost(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		if !s.allowedHost(r.Host) {
-			writeError(w, http.StatusForbidden, "unknown host")
+			writeError(w, r, http.StatusForbidden, "unknown host")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -167,7 +167,7 @@ func requireJSON(next http.HandlerFunc) http.Handler {
 		if r.Method != http.MethodDelete {
 			mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil || mt != "application/json" {
-				writeError(w, http.StatusUnsupportedMediaType, "request body must be application/json")
+				writeError(w, r, http.StatusUnsupportedMediaType, "request body must be application/json")
 				return
 			}
 		}
@@ -176,26 +176,40 @@ func requireJSON(next http.HandlerFunc) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.MarshalWrite(w, v); err != nil {
+func writeJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
+	data, err := json.Marshal(v)
+	if err != nil {
 		slog.Error("failed to encode response", "err", err)
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+		return
 	}
+	writeBody(w, r, status, "application/json", data)
 }
 
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
+func writeBody(w http.ResponseWriter, r *http.Request, status int, contentType string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Add("Vary", "Accept-Encoding")
+	if len(data) >= 1<<10 && acceptsGzip(r) {
+		data = gzipped(data)
+		h.Set("Content-Encoding", "gzip")
+	}
+	w.WriteHeader(status)
+	w.Write(data)
+}
+
+func writeError(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	writeJSON(w, r, status, map[string]string{"error": msg})
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.UnmarshalRead(r.Body, v); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid JSON body: %v", err))
+		writeError(w, r, http.StatusBadRequest, fmt.Sprintf("invalid JSON body: %v", err))
 		return false
 	}
 	return true
 }
 
-func badRequest(w http.ResponseWriter, err error) {
-	writeError(w, http.StatusBadRequest, err.Error())
+func badRequest(w http.ResponseWriter, r *http.Request, err error) {
+	writeError(w, r, http.StatusBadRequest, err.Error())
 }
