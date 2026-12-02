@@ -292,15 +292,24 @@ func (m *Manager) refreshMany(ctx context.Context, lists []*list) []Result {
 	results := make([]Result, len(lists))
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
-	for i, l := range lists {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			results[i] = m.refresh(ctx, l)
-		})
+	n := 0
+	for _, l := range lists {
+		if ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case sem <- struct{}{}:
+			i := n
+			n++
+			wg.Go(func() {
+				defer func() { <-sem }()
+				results[i] = m.refresh(ctx, l)
+			})
+		}
 	}
 	wg.Wait()
-	return results
+	return results[:n]
 }
 
 func (l *list) Status() Status {
