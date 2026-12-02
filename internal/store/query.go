@@ -119,3 +119,37 @@ func top(m map[string]int64) []DomainCount {
 	})
 	return out[:min(len(out), topN)]
 }
+
+type ClientCount struct {
+	Client     string `json:"client"`
+	ClientName string `json:"client_name"`
+	Total      int64  `json:"total"`
+	Blocked    int64  `json:"blocked"`
+}
+
+func (s *Store) DomainClients(domain string, windowDays int) []ClientCount {
+	from := windowStart(time.Now(), windowDays)
+	byClient := map[string]counts{}
+	s.mu.RLock()
+	for _, e := range s.buf {
+		if e.Domain != domain || time.UnixMilli(e.Time).Format(time.DateOnly) < from {
+			continue
+		}
+		c := byClient[e.Client]
+		c.Total++
+		if e.Result == "blocked" {
+			c.Blocked++
+		}
+		byClient[e.Client] = c
+	}
+	s.mu.RUnlock()
+
+	out := make([]ClientCount, 0, len(byClient))
+	for client, c := range byClient {
+		out = append(out, ClientCount{Client: client, Total: c.Total, Blocked: c.Blocked})
+	}
+	slices.SortFunc(out, func(a, b ClientCount) int {
+		return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.Client, b.Client))
+	})
+	return out
+}

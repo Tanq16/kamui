@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Tanq16/kamui/internal/blocklist"
@@ -67,12 +67,10 @@ func Run(ctx context.Context, c Config) error {
 	lists := blocklist.NewManager(filepath.Join(c.DataDir, "lists"), listClient)
 	flt := filter.New(lists, cfg)
 	respCache := cache.New(set.CacheSize, set.CacheMinTTL, set.CacheMaxTTL)
-	st := store.Open(filepath.Join(c.DataDir, "kamui.snapshot"), set.LogSize, set.RetentionDays, snapshotEvery(set), func(msg string, err error) {
-		log.Error().Err(err).Msg(msg)
-	})
+	st := store.Open(filepath.Join(c.DataDir, "kamui.snapshot"), set.LogSize, set.RetentionDays, snapshotEvery(set), func(msg string, err error) { slog.Error(msg, "err", err) })
 	defer func() {
 		if err := st.Close(); err != nil {
-			log.Error().Err(err).Msg("failed to save query log snapshot")
+			slog.Error("failed to save query log snapshot", "err", err)
 		}
 	}()
 
@@ -93,14 +91,15 @@ func Run(ctx context.Context, c Config) error {
 	cfgMgr.Subscribe(func(old, cur *config.Config) {
 		flt.Update(cur)
 		if err := up.Apply(upstreamConfig(cur.Settings)); err != nil {
-			log.Error().Err(err).Msg("failed to apply upstream settings")
+			slog.Error("failed to apply upstream settings", "err", err)
 		}
 		respCache.SetLimits(cur.Settings.CacheSize, cur.Settings.CacheMinTTL, cur.Settings.CacheMaxTTL)
 		st.SetLimits(cur.Settings.LogSize, cur.Settings.RetentionDays, snapshotEvery(cur.Settings))
 		web.SyncLists(cur.Lists)
 		if old.Blocking != cur.Blocking {
-			log.Info().Str("mode", cur.Blocking.Mode).Msg("blocking state changed")
+			slog.Info("blocking state changed", "mode", cur.Blocking.Mode)
 		}
+		web.PublishState()
 	})
 
 	dnsSrv := dnsserver.New(c.DNSAddr, dnsserver.Deps{
@@ -113,7 +112,7 @@ func Run(ctx context.Context, c Config) error {
 	if err := dnsSrv.Listen(); err != nil {
 		return fmt.Errorf("bind DNS listener on %s: %w", c.DNSAddr, err)
 	}
-	log.Info().Str("addr", c.DNSAddr).Msg("DNS server listening on UDP and TCP")
+	slog.Info("DNS server listening on UDP and TCP", "addr", c.DNSAddr)
 
 	g, gctx := errgroup.WithContext(ctx)
 	for _, serve := range []func() error{dnsSrv.ServeUDP, dnsSrv.ServeTCP} {
@@ -131,16 +130,17 @@ func Run(ctx context.Context, c Config) error {
 		return nil
 	})
 	go web.RunListRefresh()
+	go web.RunEvents()
 
 	<-gctx.Done()
-	log.Info().Msg("shutting down")
+	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := dnsSrv.Shutdown(shutdownCtx); err != nil {
-		log.Warn().Err(err).Msg("DNS shutdown incomplete")
+		slog.Warn("DNS shutdown incomplete", "err", err)
 	}
 	if err := web.Shutdown(shutdownCtx); err != nil {
-		log.Warn().Err(err).Msg("web shutdown incomplete")
+		slog.Warn("web shutdown incomplete", "err", err)
 	}
 	return g.Wait()
 }

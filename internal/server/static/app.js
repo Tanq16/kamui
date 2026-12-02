@@ -57,8 +57,6 @@ const loaders = {
 };
 
 const NEEDS = {
-  dashboard: ['stats'],
-  querylog: ['settings', 'log'],
   upstreams: ['settings'],
   lists: ['lists', 'settings'],
   rules: ['allow', 'block'],
@@ -69,7 +67,6 @@ const NEEDS = {
   clients: ['settings'],
   backup: [],
 };
-const needs = (r) => NEEDS[r.sub ?? r.page];
 
 let logSeq = 0;
 function logParams(extra) {
@@ -155,7 +152,7 @@ const pageHead = (title, right = '') => `<header class="mb-5 flex flex-wrap item
 
 const gallery = (inner) => `<div data-scroll="lane" class="-mr-3.5 h-full overflow-y-auto">${inner}</div>`;
 
-const panel = (title, body, { lead = '', right = '', span = '' } = {}) => `<section class="${ui.cls.panel} flex min-w-0 flex-col gap-4 p-5 ${span}">
+const panel = (title, body, { lead = '', right = '', span = '', attrs = '' } = {}) => `<section ${attrs} class="${ui.cls.panel} flex min-w-0 flex-col gap-4 p-5 ${span}">
   ${title ? `<header class="flex flex-wrap items-center gap-x-3 gap-y-2">${lead}<h2 class="font-display text-[16px] font-medium text-text">${title}</h2>${right ? `<span class="ml-auto flex flex-wrap items-center gap-3">${right}</span>` : ''}</header>` : ''}
   ${body}
 </section>`;
@@ -198,12 +195,6 @@ const presetPicker = (key, presets, unit, limits) => {
 
 const tabs = (page, list, sub) => ui.segmented({ name: `tab:${page}`, value: sub, ground: true, options: list.map(([value, label, ic]) => ({ value, label, icon: ic, compact: true })) });
 
-const NAV = [
-  ['dashboard', 'Dashboard', 'layout-dashboard'],
-  ['querylog', 'Query log', 'scroll-text'],
-  ['dns', 'DNS', 'globe'],
-  ['app', 'Settings', 'settings-2'],
-];
 const DNS_TABS = [
   ['upstreams', 'Upstreams', 'server'],
   ['lists', 'Block lists', 'list'],
@@ -217,13 +208,6 @@ const APP_TABS = [
   ['clients', 'Clients', 'users'],
   ['backup', 'Backup', 'archive'],
 ];
-
-function route() {
-  const [page = 'dashboard', sub] = location.hash.replace(/^#\/?/, '').split('/');
-  if (page === 'dns') return { page, sub: DNS_TABS.some(([k]) => k === sub) ? sub : 'upstreams' };
-  if (page === 'app') return { page, sub: APP_TABS.some(([k]) => k === sub) ? sub : 'general' };
-  return { page: NAV.some(([k]) => k === page) ? page : 'dashboard' };
-}
 
 function remaining() {
   const s = Math.max(0, Math.round((S.status.blocking.until - Date.now()) / 1000));
@@ -266,7 +250,7 @@ function blockingCard() {
       ${ui.button('Resume now', { icon: 'play', variant: 'primary', action: 'resume' })}`,
     off: '',
   }[mode];
-  return `<section class="${ui.cls.panel} flex flex-wrap items-center gap-x-6 gap-y-5 p-5 lg:col-span-2 2xl:col-span-4">
+  return `<section data-part="blocking" class="${ui.cls.panel} flex flex-wrap items-center gap-x-6 gap-y-5 p-5 lg:col-span-2 2xl:col-span-4">
     ${ui.tile(st.icon, st.tone, 'lg')}
     <div class="min-w-48 flex-1">
       <h1 class="font-display text-2xl text-text">${st.title}</h1>
@@ -312,14 +296,14 @@ function chartCard() {
         ${['top-0', 'top-1/2', 'top-full'].map((t) => `<span class="absolute inset-x-0 h-px bg-surface0 ${t}"></span>`).join('')}
         ${empty ? '<p class="absolute inset-0 grid place-items-center text-sm text-overlay1">No queries yet</p>' : ''}
         <div class="relative flex h-full items-end">${data.map((d, i) => `
-          <div data-day="${i}" tabindex="0" class="group flex h-full flex-1 items-end justify-center px-[2px] outline-none">
-            <div class="flex w-full max-w-6 flex-col gap-[2px] transition group-hover:brightness-125 group-focus-visible:brightness-125" style="height:${(d.total / max) * 100}%">
-              <span class="rounded-t-[4px] bg-red" style="flex:${d.blocked}"></span>
+          <div data-day="${i}" tabindex="0" class="group flex h-full flex-1 items-end justify-center px-0.5 outline-none">
+            <div class="flex w-full max-w-6 flex-col gap-0.5 transition group-hover:brightness-125 group-focus-visible:brightness-125" style="height:${(d.total / max) * 100}%">
+              <span class="rounded-t-sm bg-red" style="flex:${d.blocked}"></span>
               <span class="bg-green" style="flex:${d.total - d.blocked}"></span>
             </div>
           </div>`).join('')}
         </div>
-        <div id="chart-tip" class="pointer-events-none absolute top-2 z-10 hidden -translate-x-1/2 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg shadow-shade/60"></div>
+        <div id="chart-tip" class="pointer-events-none absolute top-2 z-10 hidden -translate-x-1/2 rounded-xl bg-surface0 px-2.5 py-1.5 text-xs whitespace-nowrap"></div>
       </div>
       <span></span>
       <div class="mt-2 flex text-xs text-overlay1">${data.map((d, i) => `<span class="flex-1 text-center">${n <= 7 || i % 5 === (data.length - 1) % 5 ? label(d) : ''}</span>`).join('')}</div>
@@ -331,6 +315,7 @@ function chartCard() {
     </table></div></div>`;
   return panel('Queries per day', S.chartView === 'chart' ? chart : table, {
     span: 'lg:col-span-2',
+    attrs: 'data-part="chart"',
     right: `${legend}${ui.segmented({ name: 'chart-view', value: S.chartView, options: [{ value: 'chart', label: 'Chart', icon: 'chart-column', compact: true }, { value: 'table', label: 'Table', icon: 'table-2', compact: true }] })}`,
   });
 }
@@ -358,26 +343,43 @@ function hideTip() {
 function topCard(title, rows, kind, emptyText) {
   const max = rows[0]?.count || 1;
   const allow = kind === 'allow';
-  const list = `<ol class="-mx-2 flex flex-col gap-0.5">${rows.map(({ domain, count }, i) => `
+  const list = `<ol class="-mx-2 flex flex-col gap-0.5">${rows.map(({ domain, count }, i) => {
+    const attrs = `data-kind="${kind}" data-domain="${ui.esc(domain)}"`;
+    return `
     <li class="group flex items-center gap-3 ${ui.cls.row} px-2 py-1.5">
       <span class="w-4 shrink-0 text-right text-xs text-overlay1 tabular-nums">${i + 1}</span>
       <div class="min-w-0 flex-1">
-        <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(domain)}" class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(domain)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(count)}</span></p>
+        <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(domain)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(domain)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(count)}</span></p>
         ${ui.meter((count / max) * 100, allow ? 'red' : 'green', 'mt-1.5 h-1')}
       </div>
-      <span class="${ui.cls.reveal}">${ui.iconButton(allow ? 'shield-check' : 'ban', { tip: allow ? 'Unblock' : 'Block', size: 'sm', action: 'quick-rule', attrs: `data-kind="${kind}" data-domain="${ui.esc(domain)}"` })}</span>
-    </li>`).join('')}
+      <span class="flex ${ui.cls.reveal}">${ui.iconButton('users', { tip: 'Clients', size: 'sm', action: 'domain-clients', attrs })}${ui.iconButton(allow ? 'shield-check' : 'ban', { tip: allow ? 'Unblock' : 'Block', size: 'sm', action: 'quick-rule', attrs })}</span>
+    </li>`;
+  }).join('')}
   </ol>`;
   return panel(title, rows.length ? list : ui.empty({ icon: allow ? 'shield-ban' : 'activity', title: emptyText, fill: false }), {
+    attrs: `data-part="${allow ? 'top-blocked' : 'top-queried'}"`,
     right: `<span class="text-xs text-overlay1">Last ${S.stats.window_days} days</span>`,
   });
+}
+
+function clientList(clients, blocked) {
+  const rows = clients.map((c) => ({ ...c, n: blocked ? c.blocked : c.total })).filter((c) => c.n > 0).sort((a, b) => b.n - a.n);
+  if (!rows.length) return ui.empty({ icon: 'users', title: 'No client data', fill: false });
+  const max = rows[0].n;
+  return `<ul class="flex flex-col gap-0.5">${rows.map((c) => {
+    const name = c.client_name;
+    return `<li class="py-1.5">
+      <p class="flex items-baseline justify-between gap-3"><span data-tip="${ui.esc(name ? `${name} ${c.client}` : c.client)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} text-sm text-text ${name ? '' : 'font-mono'}">${name ? `${ui.esc(name)} <span class="text-xs text-overlay1">${ui.esc(c.client)}</span>` : ui.esc(c.client)}</span><span class="shrink-0 text-sm tabular-nums">${fmt(c.n)}</span></p>
+      ${ui.meter((c.n / max) * 100, blocked ? 'red' : 'green', 'mt-1.5 h-1')}
+    </li>`;
+  }).join('')}</ul>`;
 }
 
 function viewDashboard() {
   const { today, totals, retention_days: retention } = S.stats;
   return gallery(`<div class="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-4">
     ${blockingCard()}
-    <div class="grid grid-cols-2 gap-4 md:grid-cols-4 lg:col-span-2 2xl:col-span-4">
+    <div data-part="stats" class="grid grid-cols-2 gap-4 md:grid-cols-4 lg:col-span-2 2xl:col-span-4">
       ${stat('Queries today', 'activity', 'blue', fmt(today.total), 'since midnight')}
       ${stat('Blocked today', 'shield-ban', 'red', fmt(today.blocked), pct(today.blocked, today.total), ratio(today.blocked, today.total))}
       ${stat('Total queries', 'history', 'blue', compact(totals.total), `last ${retention} days`)}
@@ -411,12 +413,12 @@ function logRows() {
       <td class="${td} font-mono text-xs whitespace-nowrap text-overlay1 tabular-nums max-sm:hidden">${clock(r.time)}</td>
       <td class="${td} whitespace-nowrap max-sm:hidden">${name ? `<span class="text-text">${ui.esc(name)}</span> <span class="text-xs text-overlay1 max-lg:hidden">${ui.esc(r.client)}</span>` : `<span class="font-mono text-xs">${ui.esc(r.client)}</span>`}</td>
       <td class="${td} w-full max-w-0">
-        <p data-tip="${ui.esc(r.domain)}" class="${ui.cls.rowText} font-mono text-xs text-text">${ui.esc(r.domain)}</p>
+        <p data-tip="${ui.esc(r.domain)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-xs text-text">${ui.esc(r.domain)}</p>
         <p class="truncate text-xs text-overlay1 sm:hidden">${ui.esc(name || r.client)} <span class="font-mono tabular-nums">${clock(r.time)}</span></p>
       </td>
       <td class="${td} max-sm:hidden">${ui.chip(r.type, { mono: true })}</td>
       <td class="${td} whitespace-nowrap"><span data-tip="${label}" data-tip-collapse class="inline-flex items-center gap-1.5 text-xs ${ui.tone.text(tone)}">${icon(ic)}<span data-label class="max-md:hidden">${label}</span></span></td>
-      <td data-tip="${ui.esc(r.reason)}" class="${td} max-w-64 truncate text-xs text-overlay1 max-md:hidden">${ui.esc(r.reason)}</td>
+      <td data-tip="${ui.esc(r.reason)}" data-tip-truncate class="${td} max-w-64 truncate text-xs text-overlay1 max-md:hidden">${ui.esc(r.reason)}</td>
       <td class="${td} text-right text-xs whitespace-nowrap text-overlay1 tabular-nums max-md:hidden">${upstream}</td>
       <td class="px-1 py-1 text-right">${action ? `<span class="${ui.cls.reveal}">${ui.iconButton(action[1], { tip: action[0], size: 'sm', action: 'log-rule', attrs: `data-id="${r.id}"` })}</span>` : ''}</td>
     </tr>`;
@@ -455,7 +457,7 @@ function viewUpstreams() {
   const rows = ups.map((u, i) => `
     <li class="group flex items-center gap-3 ${ui.cls.row} py-1 pr-1 pl-3">
       ${ui.count(i + 1)}
-      <span data-tip="${ui.esc(u)}" class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(u)}</span>
+      <span data-tip="${ui.esc(u)}" data-tip-truncate class="min-w-0 flex-1 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(u)}</span>
       <span class="max-sm:hidden">${ui.chip(upstreamProto(u))}</span>
       <span class="w-12 text-right text-xs text-overlay1 tabular-nums max-sm:hidden">${latency(u) ? `${Math.round(latency(u))} ms` : ''}</span>
       <span class="flex ${ui.cls.reveal}">
@@ -484,7 +486,7 @@ function viewLists() {
       <td class="${td}">${ui.toggle({ name: `list:${l.id}`, checked: l.enabled, label: l.name })}</td>
       <td class="${td} w-full max-w-0 ${dim}">
         <p class="${ui.cls.rowText} text-text">${ui.esc(l.name)}${l.error ? icon('triangle-alert', 'inline size-3.5 ml-2 -mt-0.5 text-peach md:hidden') : ''}</p>
-        <p data-tip="${ui.esc(l.url)}" class="${ui.cls.rowText} font-mono text-xs text-overlay1">${ui.esc(l.url)}</p>
+        <p data-tip="${ui.esc(l.url)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-xs text-overlay1">${ui.esc(l.url)}</p>
       </td>
       <td class="${td} text-right font-mono text-xs text-text tabular-nums ${dim}">${fmt(l.domains)}</td>
       <td class="${td} text-right font-mono text-xs tabular-nums max-md:hidden ${dim}">${fmt(l.skipped)}</td>
@@ -512,7 +514,7 @@ function ruleCard(kind) {
   const items = S[kind];
   const rows = items.map((r) => `
     <li class="group flex items-center gap-3 ${ui.cls.row} py-1 pr-1 pl-3">
-      <span data-tip="${ui.esc(r.domain)}" class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.domain)}</span>
+      <span data-tip="${ui.esc(r.domain)}" data-tip-truncate class="min-w-0 ${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.domain)}</span>
       ${r.subdomains ? ui.chip('+ subdomains') : ''}
       <span class="ml-auto">${removeButton('rule-remove', `data-kind="${kind}" data-id="${ui.esc(r.id)}"`)}</span>
     </li>`).join('');
@@ -569,9 +571,9 @@ function viewRules() {
 function viewRewrites() {
   const rows = S.rewrites.map((r) => `
     <li class="group grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_3.5rem_auto] items-center gap-3 ${ui.cls.row} py-1 pr-1 pl-3 sm:grid-cols-[minmax(0,20rem)_auto_minmax(0,1fr)_4rem_auto]">
-      <span data-tip="${ui.esc(r.pattern)}" class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.pattern)}</span>
+      <span data-tip="${ui.esc(r.pattern)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm text-text">${ui.esc(r.pattern)}</span>
       ${icon('arrow-right', 'size-4 text-overlay1')}
-      <span data-tip="${ui.esc(r.answer)}" class="${ui.cls.rowText} font-mono text-sm">${ui.esc(r.answer)}</span>
+      <span data-tip="${ui.esc(r.answer)}" data-tip-truncate class="${ui.cls.rowText} font-mono text-sm">${ui.esc(r.answer)}</span>
       <span class="justify-self-start">${ui.chip(answerType(r.answer), { mono: true })}</span>
       ${removeButton('rewrite-remove', `data-id="${ui.esc(r.id)}"`)}
     </li>`).join('');
@@ -629,16 +631,16 @@ function viewApp(sub) {
   return gallery(`${pageHead('App settings', tabs('app', APP_TABS, sub))}${body}`);
 }
 
-const VIEWS = { dashboard: viewDashboard, querylog: viewQueryLog, dns: viewDNS, app: viewApp };
+const tab = (list) => (list.some(([k]) => k === app.param) ? app.param : list[0][0]);
 
-function renderNav(page) {
-  const nav = $('#nav');
-  nav.innerHTML = NAV.map(([key, label, ic]) => {
-    const on = page === key;
-    return `<a href="#/${key}" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${label}" data-tip-side="bottom"`}>${icon(ic, `size-4 ${on ? 'text-mauve' : ''}`)}<span class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${label}</span></a>`;
-  }).join('');
-  ui.icons(nav);
-}
+const page = (nav, needs, view) => ({ nav, needs, render: () => (S.status && needs().every((k) => S[k]) ? view() : '') });
+
+const pages = {
+  dashboard: page(['Dashboard', 'layout-dashboard'], () => ['stats'], viewDashboard),
+  querylog: page(['Query log', 'scroll-text'], () => ['settings', 'log'], viewQueryLog),
+  dns: page(['DNS', 'globe'], () => NEEDS[tab(DNS_TABS)], () => viewDNS(tab(DNS_TABS))),
+  app: page(['Settings', 'settings-2'], () => NEEDS[tab(APP_TABS)], () => viewApp(tab(APP_TABS))),
+};
 
 function renderStateTag() {
   const tag = $('#state-tag');
@@ -646,26 +648,109 @@ function renderStateTag() {
   ui.icons(tag);
 }
 
-let shown = '';
-function render() {
-  const r = route();
-  const key = `${r.page}/${r.sub ?? ''}`;
-  renderNav(r.page);
-  renderStateTag();
-  const view = $('#view');
-  const scrolls = key === shown ? [...view.querySelectorAll('[data-scroll]')].map((el) => el.scrollTop) : [];
-  view.innerHTML = S.status && needs(r).every((k) => S[k]) ? VIEWS[r.page](r.sub) : '';
-  view.querySelectorAll('[data-scroll]').forEach((el, i) => { el.scrollTop = scrolls[i] ?? 0; });
-  shown = key;
-  ui.icons(view);
-  const col = S.tipDay !== null && $(`[data-day="${S.tipDay}"]`);
-  if (col) showTip(col);
-}
+const FOCUS_KEYS = ['action', 'name', 'domain', 'kind', 'day', 'sec', 'value', 'id', 'i'];
+const focusKey = (n) => [n.tagName, ...FOCUS_KEYS.map((k) => n.dataset[k] ?? '')].join('|');
+const REVEALED = ':is(.group:hover, .group:focus-within) .group-hover\\:opacity-100';
 
-function renderStatus() {
-  if (route().page === 'dashboard') return render();
-  renderStateTag();
-}
+const app = {
+  current: null,
+  param: '',
+  parts: new Map(),
+  held: new Set(),
+
+  route() {
+    const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+    if (app.current) pages[app.current].leave?.();
+    app.current = pages[name] ? name : 'dashboard';
+    app.param = decodeURIComponent(rest.join('/'));
+    const old = document.getElementById('view');
+    const el = old.cloneNode(false);
+    old.replaceWith(el);
+    ui.popover.close();
+    ui.tooltip.hide();
+    el.innerHTML = pages[app.current].render();
+    app.fillParts(el);
+    pages[app.current].mount?.(el);
+    app.renderNav();
+    ui.icons(el);
+  },
+
+  fillParts(el) {
+    app.parts.clear();
+    app.held.clear();
+    el.querySelectorAll('[data-part]').forEach((p) => app.parts.set(p.dataset.part, p.outerHTML));
+  },
+
+  patch(el, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    for (const next of t.content.querySelectorAll('[data-part]')) {
+      const key = next.dataset.part;
+      const markup = next.outerHTML;
+      if (app.parts.get(key) === markup) continue;
+      const cur = el.querySelector(`[data-part="${key}"]`);
+      if (!cur) continue;
+      if (cur.querySelector(REVEALED)) {
+        app.held.add(key);
+        continue;
+      }
+      app.held.delete(key);
+      app.parts.set(key, markup);
+      const scrolls = [...cur.querySelectorAll('[data-scroll]')].map((s) => s.scrollTop);
+      cur.replaceWith(next);
+      next.querySelectorAll('[data-scroll]').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
+      ui.icons(next);
+    }
+  },
+
+  renderNav() {
+    const nav = document.getElementById('nav');
+    nav.innerHTML = Object.entries(pages).filter(([, p]) => p.nav).map(([key, p]) => {
+      const on = app.current === key;
+      const [label, icon] = p.nav;
+      return `<a href="#/${key}" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${ui.esc(label)}" data-tip-collapse data-tip-side="bottom"`}><i data-lucide="${icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${ui.esc(label)}</span></a>`;
+    }).join('');
+    ui.icons(nav);
+  },
+
+  async load() {
+    const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+    app.param = decodeURIComponent(rest.join('/'));
+    S.tipDay = null;
+    try {
+      await Promise.all(['status', ...(pages[name] ?? pages.dashboard).needs()].map((k) => loaders[k]()));
+    } catch (e) {
+      fail(e);
+    }
+    app.route();
+    renderStateTag();
+  },
+
+  refresh() {
+    const el = document.getElementById('view');
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const key = active && focusKey(active);
+    const twins = () => [...el.querySelectorAll(active.tagName)].filter((n) => focusKey(n) === key);
+    const nth = active ? twins().indexOf(active) : -1;
+    const html = pages[app.current].render();
+    if (app.parts.size && html.includes('data-part=')) {
+      app.patch(el, html);
+    } else {
+      const scrolls = [...el.querySelectorAll('[data-scroll]')].map((s) => s.scrollTop);
+      el.innerHTML = html;
+      app.fillParts(el);
+      el.querySelectorAll('[data-scroll]').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
+      ui.icons(el);
+    }
+    if (active && !active.isConnected) {
+      const found = twins();
+      (found[nth] ?? found[0])?.focus({ preventScroll: true });
+    }
+    renderStateTag();
+    const col = S.tipDay !== null && $(`[data-day="${S.tipDay}"]`, el);
+    if (col) showTip(col);
+  },
+};
 
 function renderLog() {
   const body = $('#log-body');
@@ -688,18 +773,7 @@ async function run(fn, renderOnError = true) {
     fail(e);
     if (!renderOnError) return;
   }
-  render();
-}
-
-async function load() {
-  const r = route();
-  S.tipDay = null;
-  try {
-    await Promise.all(['status', ...needs(r)].map((k) => loaders[k]()));
-  } catch (e) {
-    fail(e);
-  }
-  render();
+  app.refresh();
 }
 
 function formModal({ id, title, icon: ic, tone = 'mauve', label, body, validate = () => true, onSubmit }) {
@@ -785,6 +859,11 @@ const actions = {
   }),
   resume: () => setBlocking({ enabled: true }, 'Blocking resumed'),
   'quick-rule': (el) => ruleModal(el.dataset.kind, el.dataset.domain),
+  'domain-clients': async (el) => {
+    const { domain, kind } = el.dataset;
+    const d = await api('GET', `stats/clients?domain=${encodeURIComponent(domain)}`);
+    ui.modal.open({ title: domain, icon: 'users', size: 'sm', body: clientList(d.clients ?? [], kind === 'allow') });
+  },
   'log-live': () => {
     S.live = !S.live;
     if (S.live) return pollLog();
@@ -904,7 +983,7 @@ async function importConfig(file) {
   JSON.parse(text);
   await api('POST', 'config/import', text);
   Object.assign(S, { settings: null, lists: null, allow: null, block: null, rewrites: null, stats: null, test: null });
-  await load();
+  await app.load();
   toast(`Imported ${file.name}`, 'upload');
 }
 
@@ -989,48 +1068,62 @@ document.addEventListener('pointerout', (e) => {
   if (e.target.closest('[data-day]') && !e.relatedTarget?.closest('[data-day]')) hideTip();
 });
 
-window.addEventListener('hashchange', () => {
-  ui.popover.close();
-  ui.tooltip.hide();
-  load();
-});
+const release = (e) => {
+  const group = e.target.closest?.('[data-part] .group');
+  if (group && app.held.size && !group.contains(e.relatedTarget)) setTimeout(() => app.refresh());
+};
+document.addEventListener('pointerout', release);
+document.addEventListener('focusout', release);
 
-async function poll() {
-  if (document.visibilityState !== 'visible') return;
-  const page = route().page;
-  try {
-    await Promise.all([
-      loaders.status(),
-      page === 'dashboard' && loaders.stats(),
-      page === 'querylog' && S.live && S.log && pollLog(),
-    ]);
-  } catch {
-    return;
-  }
-  if (route().page === page) renderStatus();
+window.addEventListener('hashchange', () => app.load());
+
+function applyStatus(d) {
+  const was = S.status?.blocking.mode;
+  S.status = d;
+  if (was === 'paused' && d.blocking.mode === 'on') toast('Blocking resumed');
+  if (app.current === 'dashboard') app.refresh();
+  else renderStateTag();
 }
 
-setInterval(poll, 5000);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') poll();
-});
+function applyStats(d) {
+  S.stats = d;
+  if (app.current === 'dashboard') app.refresh();
+}
 
-let expiring = false;
+function applyLog({ head }) {
+  if (app.current === 'querylog' && S.live && S.log && head > (S.log[0]?.id ?? 0)) pollLog().catch(() => {});
+}
+
+const stream = {
+  source: null,
+  last: '',
+  open() {
+    stream.source?.close();
+    const src = new EventSource(`/api/events${stream.last ? `?after=${encodeURIComponent(stream.last)}` : ''}`);
+    const on = (name, fn) => src.addEventListener(name, (e) => {
+      stream.last = e.lastEventId || stream.last;
+      fn(JSON.parse(e.data));
+    });
+    on('reset', (d) => {
+      if (d.status) applyStatus(d.status);
+      if (d.stats) applyStats(d.stats);
+      if (d.log) applyLog(d.log);
+    });
+    on('status', applyStatus);
+    on('stats', applyStats);
+    on('log', applyLog);
+    stream.source = src;
+  },
+  close() {
+    stream.source?.close();
+    stream.source = null;
+  },
+};
+document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? stream.open() : stream.close()));
+
 setInterval(() => {
   if (S.status?.blocking.mode !== 'paused') return;
-  if (Date.now() < S.status.blocking.until) {
-    document.querySelectorAll('[data-countdown]').forEach((el) => { el.textContent = remaining(); });
-    return;
-  }
-  if (expiring) return;
-  expiring = true;
-  loaders.status()
-    .then(() => {
-      if (S.status.blocking.mode === 'on') toast('Blocking resumed');
-      renderStatus();
-    })
-    .catch(() => {})
-    .finally(() => { expiring = false; });
+  document.querySelectorAll('[data-countdown]').forEach((el) => { el.textContent = remaining(); });
 }, 1000);
 
-load();
+app.load().then(() => stream.open());

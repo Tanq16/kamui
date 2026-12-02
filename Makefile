@@ -68,12 +68,12 @@ clean: ## Remove built binaries and downloaded assets
 	@echo "$(GREEN)Cleaned$(NC)"
 
 build: assets verify-assets ## Build for the current platform
-	@CGO_ENABLED=0 go build -ldflags="-s -w -X '$(MODULE)/cmd.AppVersion=$(VERSION)'" -o $(APP_NAME) .
+	@CGO_ENABLED=0 go build -ldflags="-s -w -X 'main.Version=$(VERSION)'" -o $(APP_NAME) .
 	@echo "$(GREEN)Built: ./$(APP_NAME)$(NC)"
 
 build-for: verify-assets ## Build for a specific GOOS/GOARCH
 	@CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build \
-	  -ldflags="-s -w -X '$(MODULE)/cmd.AppVersion=$(VERSION)'" \
+	  -ldflags="-s -w -X 'main.Version=$(VERSION)'" \
 	  -o $(APP_NAME)-$(GOOS)-$(GOARCH) .
 	@echo "$(GREEN)Built: ./$(APP_NAME)-$(GOOS)-$(GOARCH)$(NC)"
 

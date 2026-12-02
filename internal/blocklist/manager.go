@@ -34,7 +34,6 @@ type Status struct {
 }
 
 type Result struct {
-	ID      string
 	Name    string
 	Domains int
 	Skipped int
@@ -42,7 +41,6 @@ type Result struct {
 }
 
 type Match struct {
-	ID      string
 	Name    string
 	Enabled bool
 }
@@ -125,7 +123,7 @@ func (m *Manager) loadFile(l *list) (Result, bool) {
 		return Result{}, false
 	}
 	defer f.Close()
-	r := Result{ID: src.ID, Name: src.Name}
+	r := Result{Name: src.Name}
 	info, err := f.Stat()
 	if err != nil {
 		r.Err = err
@@ -167,7 +165,7 @@ func (m *Manager) refresh(ctx context.Context, l *list) Result {
 	l.refresh.Lock()
 	defer l.refresh.Unlock()
 	src := l.src.Load()
-	r := Result{ID: src.ID, Name: src.Name}
+	r := Result{Name: src.Name}
 
 	data, err := m.download(ctx, src.URL)
 	var ix *Index
@@ -292,15 +290,24 @@ func (m *Manager) refreshMany(ctx context.Context, lists []*list) []Result {
 	results := make([]Result, len(lists))
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
-	for i, l := range lists {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			results[i] = m.refresh(ctx, l)
-		})
+	n := 0
+	for _, l := range lists {
+		if ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case sem <- struct{}{}:
+			i := n
+			n++
+			wg.Go(func() {
+				defer func() { <-sem }()
+				results[i] = m.refresh(ctx, l)
+			})
+		}
 	}
 	wg.Wait()
-	return results
+	return results[:n]
 }
 
 func (l *list) Status() Status {
@@ -331,7 +338,7 @@ func (m *Manager) All(name string) []Match {
 	for _, l := range *m.order.Load() {
 		src := l.src.Load()
 		if l.index.Load().Match(name) {
-			out = append(out, Match{ID: src.ID, Name: src.Name, Enabled: src.Enabled})
+			out = append(out, Match{Name: src.Name, Enabled: src.Enabled})
 		}
 	}
 	return out

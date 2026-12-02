@@ -151,6 +151,12 @@ func (s *Store) Log(e Entry) {
 	s.dirty = true
 }
 
+func (s *Store) Head() int64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.nextID - 1
+}
+
 func (s *Store) Close() error {
 	close(s.quit)
 	<-s.done

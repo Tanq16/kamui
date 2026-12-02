@@ -7,14 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 	"time"
-
-	"github.com/rs/zerolog/log"
 
 	"github.com/Tanq16/kamui/internal/blocklist"
 	"github.com/Tanq16/kamui/internal/cache"
@@ -40,16 +39,20 @@ type Deps struct {
 }
 
 type Server struct {
-	ctx  context.Context
-	addr string
-	d    Deps
-	mux  *http.ServeMux
-	srv  *http.Server
+	ctx    context.Context
+	addr   string
+	d      Deps
+	mux    *http.ServeMux
+	srv    *http.Server
+	assets map[string]func() (*asset, error)
+	events *events
+	kick   chan struct{}
 }
 
 func New(ctx context.Context, addr string, d Deps) *Server {
-	s := &Server{ctx: ctx, addr: addr, d: d, mux: http.NewServeMux()}
+	s := &Server{ctx: ctx, addr: addr, d: d, mux: http.NewServeMux(), events: newEvents(), kick: make(chan struct{}, 1)}
 	s.srv = &http.Server{Addr: addr, Handler: s.knownHost(s.mux), ReadHeaderTimeout: 10 * time.Second}
+	s.srv.RegisterOnShutdown(s.events.Close)
 	return s
 }
 
@@ -58,7 +61,10 @@ func (s *Server) Setup() error {
 	if err != nil {
 		return err
 	}
-	s.mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))))
+	if s.assets, err = loadAssets(staticFS); err != nil {
+		return err
+	}
+	s.mux.HandleFunc("GET /static/", s.handleStatic)
 	s.mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		http.ServeFileFS(w, r, staticFS, "sw.js")
@@ -67,18 +73,20 @@ func (s *Server) Setup() error {
 
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusForbidden, "cross-origin request rejected")
+		writeError(w, r, http.StatusForbidden, "cross-origin request rejected")
 	}))
 	mutate := func(h http.HandlerFunc) http.Handler {
 		return cop.Handler(requireJSON(h))
 	}
 
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, r, http.StatusNotFound, "not found")
 	})
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)
+	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.Handle("PUT /api/blocking", mutate(s.handleBlocking))
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
+	s.mux.HandleFunc("GET /api/stats/clients", s.handleStatsClients)
 	s.mux.HandleFunc("GET /api/querylog", s.handleQueryLog)
 	s.mux.HandleFunc("GET /api/querylog/export", s.handleQueryLogExport)
 
@@ -107,7 +115,7 @@ func (s *Server) Setup() error {
 }
 
 func (s *Server) Run() error {
-	log.Info().Str("addr", s.addr).Msg("starting web server")
+	slog.Info("listening", "addr", s.addr)
 	if err := s.srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -123,7 +131,7 @@ func (s *Server) knownHost(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		if !s.allowedHost(r.Host) {
-			writeError(w, http.StatusForbidden, "unknown host")
+			writeError(w, r, http.StatusForbidden, "unknown host")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -164,7 +172,7 @@ func requireJSON(next http.HandlerFunc) http.Handler {
 		if r.Method != http.MethodDelete {
 			mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil || mt != "application/json" {
-				writeError(w, http.StatusUnsupportedMediaType, "request body must be application/json")
+				writeError(w, r, http.StatusUnsupportedMediaType, "request body must be application/json")
 				return
 			}
 		}
@@ -173,26 +181,40 @@ func requireJSON(next http.HandlerFunc) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.MarshalWrite(w, v); err != nil {
-		log.Error().Err(err).Msg("failed to encode response")
+func writeJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		slog.Error("failed to encode response", "err", err)
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+		return
 	}
+	writeBody(w, r, status, "application/json", data)
 }
 
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
+func writeBody(w http.ResponseWriter, r *http.Request, status int, contentType string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Add("Vary", "Accept-Encoding")
+	if len(data) >= 1<<10 && acceptsGzip(r) {
+		data = gzipped(data)
+		h.Set("Content-Encoding", "gzip")
+	}
+	w.WriteHeader(status)
+	w.Write(data)
+}
+
+func writeError(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	writeJSON(w, r, status, map[string]string{"error": msg})
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.UnmarshalRead(r.Body, v); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid JSON body: %v", err))
+		writeError(w, r, http.StatusBadRequest, fmt.Sprintf("invalid JSON body: %v", err))
 		return false
 	}
 	return true
 }
 
-func badRequest(w http.ResponseWriter, err error) {
-	writeError(w, http.StatusBadRequest, err.Error())
+func badRequest(w http.ResponseWriter, r *http.Request, err error) {
+	writeError(w, r, http.StatusBadRequest, err.Error())
 }

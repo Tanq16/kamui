@@ -3,12 +3,12 @@ package dnsserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/netip"
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/rs/zerolog/log"
 
 	"github.com/Tanq16/kamui/internal/cache"
 	"github.com/Tanq16/kamui/internal/config"
@@ -118,7 +118,7 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	_, udp := w.RemoteAddr().(*net.UDPAddr)
 	resp := reply(req, out.msg, udp)
 	if err := w.WriteMsg(resp); err != nil {
-		log.Debug().Err(err).Str("client", client.String()).Msg("failed to write DNS response")
+		slog.Debug("failed to write DNS response", "client", client.String(), "err", err)
 	}
 
 	s.d.Store.Log(store.Entry{
