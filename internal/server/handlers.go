@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -11,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/rs/zerolog/log"
 
 	"github.com/Tanq16/kamui/internal/blocklist"
 	"github.com/Tanq16/kamui/internal/config"
@@ -29,7 +28,7 @@ func (s *Server) update(w http.ResponseWriter, fn func(c *config.Config) error) 
 	case errors.Is(err, errNotFound):
 		writeError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, config.ErrSave):
-		log.Error().Err(err).Msg("failed to save config")
+		slog.Error("failed to save config", "err", err)
 		writeError(w, http.StatusInternalServerError, err.Error())
 	default:
 		badRequest(w, err)
@@ -213,7 +212,7 @@ func (s *Server) handleQueryLogExport(w http.ResponseWriter, r *http.Request) {
 	}
 	cw.Flush()
 	if err := cw.Error(); err != nil {
-		log.Error().Err(err).Msg("failed to export query log")
+		slog.Error("failed to export query log", "err", err)
 	}
 }
 
@@ -257,10 +256,10 @@ func (s *Server) listsView() []listJSON {
 func logLists(action string, results ...blocklist.Result) {
 	for _, r := range results {
 		if r.Err != nil {
-			log.Warn().Err(r.Err).Str("list", r.Name).Msg("block list " + action + " failed")
+			slog.Warn("block list "+action+" failed", "list", r.Name, "err", r.Err)
 			continue
 		}
-		log.Info().Str("list", r.Name).Int("domains", r.Domains).Int("skipped", r.Skipped).Msg("block list " + action)
+		slog.Info("block list "+action, "list", r.Name, "domains", r.Domains, "skipped", r.Skipped)
 	}
 }
 
@@ -528,7 +527,7 @@ func (s *Server) handleCacheFlush(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	data, err := s.d.Config.Marshal()
 	if err != nil {
-		log.Error().Err(err).Msg("failed to export config")
+		slog.Error("failed to export config", "err", err)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

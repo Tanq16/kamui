@@ -7,14 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 	"time"
-
-	"github.com/rs/zerolog/log"
 
 	"github.com/Tanq16/kamui/internal/blocklist"
 	"github.com/Tanq16/kamui/internal/cache"
@@ -107,7 +106,7 @@ func (s *Server) Setup() error {
 }
 
 func (s *Server) Run() error {
-	log.Info().Str("addr", s.addr).Msg("starting web server")
+	slog.Info("listening", "addr", s.addr)
 	if err := s.srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -177,7 +176,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.MarshalWrite(w, v); err != nil {
-		log.Error().Err(err).Msg("failed to encode response")
+		slog.Error("failed to encode response", "err", err)
 	}
 }
 

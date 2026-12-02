@@ -2,12 +2,12 @@ package dnsserver
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"net/netip"
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/rs/zerolog/log"
 
 	"github.com/Tanq16/kamui/internal/filter"
 )
@@ -157,7 +157,7 @@ func (s *Server) forward(ctx context.Context, q query) outcome {
 	}
 	resp, host, err := s.d.Upstream.Forward(ctx, q.upstreamMsg())
 	if err != nil {
-		log.Debug().Err(err).Str("domain", q.name).Msg("upstream failed")
+		slog.Debug("upstream failed", "domain", q.name, "err", err)
 		return outcome{msg: synth(dns.RcodeServerFailure), reason: "upstreams failed"}
 	}
 	s.d.Cache.Set(question, q.do(), q.cd, resp)
@@ -172,7 +172,7 @@ func (s *Server) local(ctx context.Context, q query, reason string) outcome {
 	}
 	resp, err := s.d.Upstream.Router(ctx, q.upstreamMsg())
 	if err != nil {
-		log.Debug().Err(err).Str("domain", q.name).Msg("router failed")
+		slog.Debug("router failed", "domain", q.name, "err", err)
 		out.msg = synth(dns.RcodeServerFailure)
 		return out
 	}
