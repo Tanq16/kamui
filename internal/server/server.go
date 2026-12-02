@@ -45,11 +45,14 @@ type Server struct {
 	mux    *http.ServeMux
 	srv    *http.Server
 	assets map[string]func() (*asset, error)
+	events *events
+	kick   chan struct{}
 }
 
 func New(ctx context.Context, addr string, d Deps) *Server {
-	s := &Server{ctx: ctx, addr: addr, d: d, mux: http.NewServeMux()}
+	s := &Server{ctx: ctx, addr: addr, d: d, mux: http.NewServeMux(), events: newEvents(), kick: make(chan struct{}, 1)}
 	s.srv = &http.Server{Addr: addr, Handler: s.knownHost(s.mux), ReadHeaderTimeout: 10 * time.Second}
+	s.srv.RegisterOnShutdown(s.events.Close)
 	return s
 }
 
@@ -80,6 +83,7 @@ func (s *Server) Setup() error {
 		writeError(w, r, http.StatusNotFound, "not found")
 	})
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)
+	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.Handle("PUT /api/blocking", mutate(s.handleBlocking))
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
 	s.mux.HandleFunc("GET /api/querylog", s.handleQueryLog)

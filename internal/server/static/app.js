@@ -685,11 +685,6 @@ const app = {
   },
 };
 
-function renderStatus() {
-  if (app.current === 'dashboard') return app.refresh();
-  renderStateTag();
-}
-
 function renderLog() {
   const body = $('#log-body');
   if (!body) return;
@@ -1003,42 +998,53 @@ document.addEventListener('pointerout', (e) => {
 
 window.addEventListener('hashchange', () => app.load());
 
-async function poll() {
-  if (document.visibilityState !== 'visible') return;
-  const current = app.current;
-  try {
-    await Promise.all([
-      loaders.status(),
-      current === 'dashboard' && loaders.stats(),
-      current === 'querylog' && S.live && S.log && pollLog(),
-    ]);
-  } catch {
-    return;
-  }
-  if (app.current === current) renderStatus();
+function applyStatus(d) {
+  const was = S.status?.blocking.mode;
+  S.status = d;
+  if (was === 'paused' && d.blocking.mode === 'on') toast('Blocking resumed');
+  if (app.current === 'dashboard') app.refresh();
+  else renderStateTag();
 }
 
-setInterval(poll, 5000);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') poll();
-});
+function applyStats(d) {
+  S.stats = d;
+  if (app.current === 'dashboard') app.refresh();
+}
 
-let expiring = false;
+function applyLog({ head }) {
+  if (app.current === 'querylog' && S.live && S.log && head > (S.log[0]?.id ?? 0)) pollLog().catch(() => {});
+}
+
+const stream = {
+  source: null,
+  last: '',
+  open() {
+    stream.source?.close();
+    const src = new EventSource(`/api/events${stream.last ? `?after=${encodeURIComponent(stream.last)}` : ''}`);
+    const on = (name, fn) => src.addEventListener(name, (e) => {
+      stream.last = e.lastEventId || stream.last;
+      fn(JSON.parse(e.data));
+    });
+    on('reset', (d) => {
+      if (d.status) applyStatus(d.status);
+      if (d.stats) applyStats(d.stats);
+      if (d.log) applyLog(d.log);
+    });
+    on('status', applyStatus);
+    on('stats', applyStats);
+    on('log', applyLog);
+    stream.source = src;
+  },
+  close() {
+    stream.source?.close();
+    stream.source = null;
+  },
+};
+document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? stream.open() : stream.close()));
+
 setInterval(() => {
   if (S.status?.blocking.mode !== 'paused') return;
-  if (Date.now() < S.status.blocking.until) {
-    document.querySelectorAll('[data-countdown]').forEach((el) => { el.textContent = remaining(); });
-    return;
-  }
-  if (expiring) return;
-  expiring = true;
-  loaders.status()
-    .then(() => {
-      if (S.status.blocking.mode === 'on') toast('Blocking resumed');
-      renderStatus();
-    })
-    .catch(() => {})
-    .finally(() => { expiring = false; });
+  document.querySelectorAll('[data-countdown]').forEach((el) => { el.textContent = remaining(); });
 }, 1000);
 
-app.load();
+app.load().then(() => stream.open());

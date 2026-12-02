@@ -45,7 +45,7 @@ func (s *Server) blocking() blockingJSON {
 	return blockingJSON{Mode: b.Mode, Until: b.Until}
 }
 
-func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+func (s *Server) status() any {
 	type listsJSON struct {
 		Enabled int `json:"enabled"`
 		Total   int `json:"total"`
@@ -64,7 +64,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	for _, l := range s.d.Upstream.Latencies() {
 		ups = append(ups, upstreamJSON{URL: l.URL, LatencyMs: int64(math.Round(l.LatencyMs))})
 	}
-	writeJSON(w, r, http.StatusOK, struct {
+	return struct {
 		Version   string         `json:"version"`
 		Blocking  blockingJSON   `json:"blocking"`
 		Lists     listsJSON      `json:"lists"`
@@ -76,7 +76,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Lists:     listsJSON{Enabled: enabled, Total: total, Domains: domains},
 		Upstreams: ups,
 		Cache:     cacheJSON{Entries: s.d.Cache.Len(), HitRate: s.d.Cache.HitRate()},
-	})
+	}
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, r, http.StatusOK, s.status())
 }
 
 func (s *Server) handleBlocking(w http.ResponseWriter, r *http.Request) {
@@ -112,9 +116,13 @@ func (s *Server) handleBlocking(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, s.blocking())
 }
 
-func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+func (s *Server) stats() *store.Stats {
 	set := s.d.Config.Get().Settings
-	writeJSON(w, r, http.StatusOK, s.d.Store.Stats(set.StatsWindowDays, set.RetentionDays))
+	return s.d.Store.Stats(set.StatsWindowDays, set.RetentionDays)
+}
+
+func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, r, http.StatusOK, s.stats())
 }
 
 func (s *Server) logFilter(w http.ResponseWriter, r *http.Request) (store.Filter, map[string]string, bool) {

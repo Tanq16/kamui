@@ -99,6 +99,7 @@ func Run(ctx context.Context, c Config) error {
 		if old.Blocking != cur.Blocking {
 			slog.Info("blocking state changed", "mode", cur.Blocking.Mode)
 		}
+		web.PublishState()
 	})
 
 	dnsSrv := dnsserver.New(c.DNSAddr, dnsserver.Deps{
@@ -129,6 +130,7 @@ func Run(ctx context.Context, c Config) error {
 		return nil
 	})
 	go web.RunListRefresh()
+	go web.RunEvents()
 
 	<-gctx.Done()
 	slog.Info("shutting down")
