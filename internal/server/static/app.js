@@ -57,8 +57,6 @@ const loaders = {
 };
 
 const NEEDS = {
-  dashboard: ['stats'],
-  querylog: ['settings', 'log'],
   upstreams: ['settings'],
   lists: ['lists', 'settings'],
   rules: ['allow', 'block'],
@@ -69,7 +67,6 @@ const NEEDS = {
   clients: ['settings'],
   backup: [],
 };
-const needs = (r) => NEEDS[r.sub ?? r.page];
 
 let logSeq = 0;
 function logParams(extra) {
@@ -198,12 +195,6 @@ const presetPicker = (key, presets, unit, limits) => {
 
 const tabs = (page, list, sub) => ui.segmented({ name: `tab:${page}`, value: sub, ground: true, options: list.map(([value, label, ic]) => ({ value, label, icon: ic, compact: true })) });
 
-const NAV = [
-  ['dashboard', 'Dashboard', 'layout-dashboard'],
-  ['querylog', 'Query log', 'scroll-text'],
-  ['dns', 'DNS', 'globe'],
-  ['app', 'Settings', 'settings-2'],
-];
 const DNS_TABS = [
   ['upstreams', 'Upstreams', 'server'],
   ['lists', 'Block lists', 'list'],
@@ -217,13 +208,6 @@ const APP_TABS = [
   ['clients', 'Clients', 'users'],
   ['backup', 'Backup', 'archive'],
 ];
-
-function route() {
-  const [page = 'dashboard', sub] = location.hash.replace(/^#\/?/, '').split('/');
-  if (page === 'dns') return { page, sub: DNS_TABS.some(([k]) => k === sub) ? sub : 'upstreams' };
-  if (page === 'app') return { page, sub: APP_TABS.some(([k]) => k === sub) ? sub : 'general' };
-  return { page: NAV.some(([k]) => k === page) ? page : 'dashboard' };
-}
 
 function remaining() {
   const s = Math.max(0, Math.round((S.status.blocking.until - Date.now()) / 1000));
@@ -629,16 +613,16 @@ function viewApp(sub) {
   return gallery(`${pageHead('App settings', tabs('app', APP_TABS, sub))}${body}`);
 }
 
-const VIEWS = { dashboard: viewDashboard, querylog: viewQueryLog, dns: viewDNS, app: viewApp };
+const tab = (list) => (list.some(([k]) => k === app.param) ? app.param : list[0][0]);
 
-function renderNav(page) {
-  const nav = $('#nav');
-  nav.innerHTML = NAV.map(([key, label, ic]) => {
-    const on = page === key;
-    return `<a href="#/${key}" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${label}" data-tip-side="bottom"`}>${icon(ic, `size-4 ${on ? 'text-mauve' : ''}`)}<span class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${label}</span></a>`;
-  }).join('');
-  ui.icons(nav);
-}
+const page = (nav, needs, view) => ({ nav, needs, render: () => (S.status && needs().every((k) => S[k]) ? view() : '') });
+
+const pages = {
+  dashboard: page(['Dashboard', 'layout-dashboard'], () => ['stats'], viewDashboard),
+  querylog: page(['Query log', 'scroll-text'], () => ['settings', 'log'], viewQueryLog),
+  dns: page(['DNS', 'globe'], () => NEEDS[tab(DNS_TABS)], () => viewDNS(tab(DNS_TABS))),
+  app: page(['Settings', 'settings-2'], () => NEEDS[tab(APP_TABS)], () => viewApp(tab(APP_TABS))),
+};
 
 function renderStateTag() {
   const tag = $('#state-tag');
@@ -646,24 +630,63 @@ function renderStateTag() {
   ui.icons(tag);
 }
 
-let shown = '';
-function render() {
-  const r = route();
-  const key = `${r.page}/${r.sub ?? ''}`;
-  renderNav(r.page);
-  renderStateTag();
-  const view = $('#view');
-  const scrolls = key === shown ? [...view.querySelectorAll('[data-scroll]')].map((el) => el.scrollTop) : [];
-  view.innerHTML = S.status && needs(r).every((k) => S[k]) ? VIEWS[r.page](r.sub) : '';
-  view.querySelectorAll('[data-scroll]').forEach((el, i) => { el.scrollTop = scrolls[i] ?? 0; });
-  shown = key;
-  ui.icons(view);
-  const col = S.tipDay !== null && $(`[data-day="${S.tipDay}"]`);
-  if (col) showTip(col);
-}
+const app = {
+  current: null,
+  param: '',
+
+  route() {
+    const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+    if (app.current) pages[app.current].leave?.();
+    app.current = pages[name] ? name : 'dashboard';
+    app.param = decodeURIComponent(rest.join('/'));
+    const old = document.getElementById('view');
+    const el = old.cloneNode(false);
+    old.replaceWith(el);
+    ui.popover.close();
+    ui.tooltip.hide();
+    el.innerHTML = pages[app.current].render();
+    pages[app.current].mount?.(el);
+    app.renderNav();
+    ui.icons(el);
+  },
+
+  renderNav() {
+    const nav = document.getElementById('nav');
+    nav.innerHTML = Object.entries(pages).filter(([, p]) => p.nav).map(([key, p]) => {
+      const on = app.current === key;
+      const [label, icon] = p.nav;
+      return `<a href="#/${key}" class="flex h-9 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors max-sm:flex-1 max-sm:justify-center max-sm:px-3 ${on ? 'bg-surface0 text-text' : 'text-overlay1 hover:text-text'}" ${on ? 'aria-current="page"' : `data-tip="${ui.esc(label)}" data-tip-collapse data-tip-side="bottom"`}><i data-lucide="${icon}" class="size-4 ${on ? 'text-mauve' : ''}"></i><span data-label class="${on ? 'max-sm:hidden' : 'max-xl:hidden'}">${ui.esc(label)}</span></a>`;
+    }).join('');
+    ui.icons(nav);
+  },
+
+  async load() {
+    const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+    app.param = decodeURIComponent(rest.join('/'));
+    S.tipDay = null;
+    try {
+      await Promise.all(['status', ...(pages[name] ?? pages.dashboard).needs()].map((k) => loaders[k]()));
+    } catch (e) {
+      fail(e);
+    }
+    app.route();
+    renderStateTag();
+  },
+
+  refresh() {
+    const el = document.getElementById('view');
+    const scrolls = [...el.querySelectorAll('[data-scroll]')].map((s) => s.scrollTop);
+    el.innerHTML = pages[app.current].render();
+    el.querySelectorAll('[data-scroll]').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
+    ui.icons(el);
+    renderStateTag();
+    const col = S.tipDay !== null && $(`[data-day="${S.tipDay}"]`, el);
+    if (col) showTip(col);
+  },
+};
 
 function renderStatus() {
-  if (route().page === 'dashboard') return render();
+  if (app.current === 'dashboard') return app.refresh();
   renderStateTag();
 }
 
@@ -688,18 +711,7 @@ async function run(fn, renderOnError = true) {
     fail(e);
     if (!renderOnError) return;
   }
-  render();
-}
-
-async function load() {
-  const r = route();
-  S.tipDay = null;
-  try {
-    await Promise.all(['status', ...needs(r)].map((k) => loaders[k]()));
-  } catch (e) {
-    fail(e);
-  }
-  render();
+  app.refresh();
 }
 
 function formModal({ id, title, icon: ic, tone = 'mauve', label, body, validate = () => true, onSubmit }) {
@@ -904,7 +916,7 @@ async function importConfig(file) {
   JSON.parse(text);
   await api('POST', 'config/import', text);
   Object.assign(S, { settings: null, lists: null, allow: null, block: null, rewrites: null, stats: null, test: null });
-  await load();
+  await app.load();
   toast(`Imported ${file.name}`, 'upload');
 }
 
@@ -989,25 +1001,21 @@ document.addEventListener('pointerout', (e) => {
   if (e.target.closest('[data-day]') && !e.relatedTarget?.closest('[data-day]')) hideTip();
 });
 
-window.addEventListener('hashchange', () => {
-  ui.popover.close();
-  ui.tooltip.hide();
-  load();
-});
+window.addEventListener('hashchange', () => app.load());
 
 async function poll() {
   if (document.visibilityState !== 'visible') return;
-  const page = route().page;
+  const current = app.current;
   try {
     await Promise.all([
       loaders.status(),
-      page === 'dashboard' && loaders.stats(),
-      page === 'querylog' && S.live && S.log && pollLog(),
+      current === 'dashboard' && loaders.stats(),
+      current === 'querylog' && S.live && S.log && pollLog(),
     ]);
   } catch {
     return;
   }
-  if (route().page === page) renderStatus();
+  if (app.current === current) renderStatus();
 }
 
 setInterval(poll, 5000);
@@ -1033,4 +1041,4 @@ setInterval(() => {
     .finally(() => { expiring = false; });
 }, 1000);
 
-load();
+app.load();
