@@ -146,12 +146,12 @@ make build
 
 Point the router's DHCP DNS server at the kamui host, then manage everything else from the UI. Every setting applies live without a restart.
 
-| Flag | Env | Default | Description |
-|---|---|---|---|
-| `-dns` | `KAMUI_DNS` | `0.0.0.0:53` | DNS listen address, UDP and TCP |
-| `-listen` | `KAMUI_LISTEN` | `127.0.0.1:8053` | Web UI and API listen address |
-| `-config` | `KAMUI_CONFIG` | `~/.config/kamui` | Holds `config.json`, `kamui.snapshot`, and `lists/` |
-| `-debug` | | `false` | Debug logging |
+| Flag | Default | Description |
+|---|---|---|
+| `-dns` | `0.0.0.0:53` | DNS listen address, UDP and TCP |
+| `-listen` | `127.0.0.1:8053` | Web UI and API listen address |
+| `-config` | `~/.config/kamui` | Holds `config.json`, `kamui.snapshot`, and `lists/` |
+| `-debug` | `false` | Debug logging |
 
 The binary alone serves the UI only on loopback. The Docker and systemd setups above pass `-listen 0.0.0.0:8053`.
 

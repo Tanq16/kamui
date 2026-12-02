@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"flag"
 	"log/slog"
@@ -22,9 +21,9 @@ func main() {
 	if err != nil {
 		home = "."
 	}
-	configDir := flag.String("config", cmp.Or(os.Getenv("KAMUI_CONFIG"), filepath.Join(home, ".config", "kamui")), "Directory holding config.json, kamui.snapshot, and lists (or KAMUI_CONFIG env)")
-	listen := flag.String("listen", cmp.Or(os.Getenv("KAMUI_LISTEN"), "127.0.0.1:8053"), "Web UI and API listen address (or KAMUI_LISTEN env)")
-	dns := flag.String("dns", cmp.Or(os.Getenv("KAMUI_DNS"), "0.0.0.0:53"), "DNS listen address for UDP and TCP (or KAMUI_DNS env)")
+	configDir := flag.String("config", filepath.Join(home, ".config", "kamui"), "Directory holding config.json, kamui.snapshot, and lists")
+	listen := flag.String("listen", "127.0.0.1:8053", "Web UI and API listen address")
+	dns := flag.String("dns", "0.0.0.0:53", "DNS listen address for UDP and TCP")
 	debug := flag.Bool("debug", false, "Log at debug level")
 	flag.Parse()
 
