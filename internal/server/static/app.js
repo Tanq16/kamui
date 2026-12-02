@@ -152,7 +152,7 @@ const pageHead = (title, right = '') => `<header class="mb-5 flex flex-wrap item
 
 const gallery = (inner) => `<div data-scroll="lane" class="-mr-3.5 h-full overflow-y-auto">${inner}</div>`;
 
-const panel = (title, body, { lead = '', right = '', span = '' } = {}) => `<section class="${ui.cls.panel} flex min-w-0 flex-col gap-4 p-5 ${span}">
+const panel = (title, body, { lead = '', right = '', span = '', attrs = '' } = {}) => `<section ${attrs} class="${ui.cls.panel} flex min-w-0 flex-col gap-4 p-5 ${span}">
   ${title ? `<header class="flex flex-wrap items-center gap-x-3 gap-y-2">${lead}<h2 class="font-display text-[16px] font-medium text-text">${title}</h2>${right ? `<span class="ml-auto flex flex-wrap items-center gap-3">${right}</span>` : ''}</header>` : ''}
   ${body}
 </section>`;
@@ -250,7 +250,7 @@ function blockingCard() {
       ${ui.button('Resume now', { icon: 'play', variant: 'primary', action: 'resume' })}`,
     off: '',
   }[mode];
-  return `<section class="${ui.cls.panel} flex flex-wrap items-center gap-x-6 gap-y-5 p-5 lg:col-span-2 2xl:col-span-4">
+  return `<section data-part="blocking" class="${ui.cls.panel} flex flex-wrap items-center gap-x-6 gap-y-5 p-5 lg:col-span-2 2xl:col-span-4">
     ${ui.tile(st.icon, st.tone, 'lg')}
     <div class="min-w-48 flex-1">
       <h1 class="font-display text-2xl text-text">${st.title}</h1>
@@ -315,6 +315,7 @@ function chartCard() {
     </table></div></div>`;
   return panel('Queries per day', S.chartView === 'chart' ? chart : table, {
     span: 'lg:col-span-2',
+    attrs: 'data-part="chart"',
     right: `${legend}${ui.segmented({ name: 'chart-view', value: S.chartView, options: [{ value: 'chart', label: 'Chart', icon: 'chart-column', compact: true }, { value: 'table', label: 'Table', icon: 'table-2', compact: true }] })}`,
   });
 }
@@ -353,6 +354,7 @@ function topCard(title, rows, kind, emptyText) {
     </li>`).join('')}
   </ol>`;
   return panel(title, rows.length ? list : ui.empty({ icon: allow ? 'shield-ban' : 'activity', title: emptyText, fill: false }), {
+    attrs: `data-part="${allow ? 'top-blocked' : 'top-queried'}"`,
     right: `<span class="text-xs text-overlay1">Last ${S.stats.window_days} days</span>`,
   });
 }
@@ -361,7 +363,7 @@ function viewDashboard() {
   const { today, totals, retention_days: retention } = S.stats;
   return gallery(`<div class="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-4">
     ${blockingCard()}
-    <div class="grid grid-cols-2 gap-4 md:grid-cols-4 lg:col-span-2 2xl:col-span-4">
+    <div data-part="stats" class="grid grid-cols-2 gap-4 md:grid-cols-4 lg:col-span-2 2xl:col-span-4">
       ${stat('Queries today', 'activity', 'blue', fmt(today.total), 'since midnight')}
       ${stat('Blocked today', 'shield-ban', 'red', fmt(today.blocked), pct(today.blocked, today.total), ratio(today.blocked, today.total))}
       ${stat('Total queries', 'history', 'blue', compact(totals.total), `last ${retention} days`)}
@@ -630,9 +632,15 @@ function renderStateTag() {
   ui.icons(tag);
 }
 
+const FOCUS_KEYS = ['action', 'name', 'domain', 'kind', 'day', 'sec', 'value', 'id', 'i'];
+const focusKey = (n) => [n.tagName, ...FOCUS_KEYS.map((k) => n.dataset[k] ?? '')].join('|');
+const REVEALED = ':is(.group:hover, .group:focus-within) .group-hover\\:opacity-100';
+
 const app = {
   current: null,
   param: '',
+  parts: new Map(),
+  held: new Set(),
 
   route() {
     const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
@@ -645,9 +653,38 @@ const app = {
     ui.popover.close();
     ui.tooltip.hide();
     el.innerHTML = pages[app.current].render();
+    app.fillParts(el);
     pages[app.current].mount?.(el);
     app.renderNav();
     ui.icons(el);
+  },
+
+  fillParts(el) {
+    app.parts.clear();
+    app.held.clear();
+    el.querySelectorAll('[data-part]').forEach((p) => app.parts.set(p.dataset.part, p.outerHTML));
+  },
+
+  patch(el, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    for (const next of t.content.querySelectorAll('[data-part]')) {
+      const key = next.dataset.part;
+      const markup = next.outerHTML;
+      if (app.parts.get(key) === markup) continue;
+      const cur = el.querySelector(`[data-part="${key}"]`);
+      if (!cur) continue;
+      if (cur.querySelector(REVEALED)) {
+        app.held.add(key);
+        continue;
+      }
+      app.held.delete(key);
+      app.parts.set(key, markup);
+      const scrolls = [...cur.querySelectorAll('[data-scroll]')].map((s) => s.scrollTop);
+      cur.replaceWith(next);
+      next.querySelectorAll('[data-scroll]').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
+      ui.icons(next);
+    }
   },
 
   renderNav() {
@@ -675,10 +712,24 @@ const app = {
 
   refresh() {
     const el = document.getElementById('view');
-    const scrolls = [...el.querySelectorAll('[data-scroll]')].map((s) => s.scrollTop);
-    el.innerHTML = pages[app.current].render();
-    el.querySelectorAll('[data-scroll]').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
-    ui.icons(el);
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const key = active && focusKey(active);
+    const twins = () => [...el.querySelectorAll(active.tagName)].filter((n) => focusKey(n) === key);
+    const nth = active ? twins().indexOf(active) : -1;
+    const html = pages[app.current].render();
+    if (app.parts.size && html.includes('data-part=')) {
+      app.patch(el, html);
+    } else {
+      const scrolls = [...el.querySelectorAll('[data-scroll]')].map((s) => s.scrollTop);
+      el.innerHTML = html;
+      app.fillParts(el);
+      el.querySelectorAll('[data-scroll]').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
+      ui.icons(el);
+    }
+    if (active && !active.isConnected) {
+      const found = twins();
+      (found[nth] ?? found[0])?.focus({ preventScroll: true });
+    }
     renderStateTag();
     const col = S.tipDay !== null && $(`[data-day="${S.tipDay}"]`, el);
     if (col) showTip(col);
@@ -995,6 +1046,13 @@ document.addEventListener('focusin', (e) => {
 document.addEventListener('pointerout', (e) => {
   if (e.target.closest('[data-day]') && !e.relatedTarget?.closest('[data-day]')) hideTip();
 });
+
+const release = (e) => {
+  const group = e.target.closest?.('[data-part] .group');
+  if (group && app.held.size && !group.contains(e.relatedTarget)) setTimeout(() => app.refresh());
+};
+document.addEventListener('pointerout', release);
+document.addEventListener('focusout', release);
 
 window.addEventListener('hashchange', () => app.load());
 
